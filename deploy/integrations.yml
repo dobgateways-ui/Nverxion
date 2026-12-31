@@ -1,0 +1,49 @@
+---
+- name: Install NVERXION integration dependencies
+  hosts: nverxion
+  become: true
+  tasks:
+    - name: Require Debian 13
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Debian"
+          - ansible_distribution_major_version == "13"
+    - name: Install operating system dependencies
+      ansible.builtin.apt:
+        name:
+          - python3-venv
+          - python3-pip
+          - build-essential
+          - libgomp1
+          - ca-certificates
+        state: present
+        update_cache: true
+    - name: Install provider SDKs in isolated environment
+      ansible.builtin.pip:
+        requirements: /opt/nverxion/production/integrations-requirements.txt
+        virtualenv: /opt/nverxion-integrations-venv
+        virtualenv_command: python3 -m venv
+    - name: Create private configuration directory
+      ansible.builtin.file:
+        path: /etc/nverxion
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Initialize provider configuration without replacing secrets
+      ansible.builtin.copy:
+        src: /opt/nverxion/production/integrations.env.example
+        dest: /etc/nverxion/integrations.env
+        remote_src: true
+        force: false
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Check dependency consistency
+      ansible.builtin.command: /opt/nverxion-integrations-venv/bin/python -m pip check
+      changed_when: false
+    - name: Check adapter imports
+      ansible.builtin.command: /opt/nverxion-integrations-venv/bin/python -c "import market_integrations"
+      args:
+        chdir: /opt/nverxion/production
+      changed_when: false
