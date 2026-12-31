@@ -3,6 +3,14 @@ import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="NVERXION", layout="wide")
+from pathlib import Path
+
+artwork = Path(__file__).parent / "assets" / "nverxion.png"
+if artwork.is_file():
+    st.image(str(artwork), use_container_width=True)
+else:
+    st.caption("NVERXION artwork: install assets/nverxion.png to display the official banner.")
+
 st.title("NVERXION")
 st.caption("Stock market intelligence | Historical research prototype | Not live trading")
 
