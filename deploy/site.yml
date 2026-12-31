@@ -1,0 +1,128 @@
+---
+- name: Deploy NVERXION on Debian 13
+  hosts: nverxion
+  become: true
+  vars:
+    app_root: /opt/nverxion
+    app_ref: main
+    app_repo: https://github.com/dobgateways-ui/Nverxion.git
+  tasks:
+    - name: Verify operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Debian'
+          - ansible_distribution_major_version == '13'
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name: [git, python3, python3-venv, python3-pip, nginx, sqlite3, ca-certificates]
+        state: present
+        update_cache: true
+    - name: Create service account
+      ansible.builtin.user:
+        name: nverxion
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+    - name: Create persistent data directory
+      ansible.builtin.file:
+        path: /var/lib/nverxion
+        state: directory
+        owner: nverxion
+        group: nverxion
+        mode: '0700'
+    - name: Checkout application
+      ansible.builtin.git:
+        repo: "{{ app_repo }}"
+        dest: "{{ app_root }}"
+        version: "{{ app_ref }}"
+        update: true
+      notify: Restart NVERXION
+    - name: Install Python dependencies
+      ansible.builtin.pip:
+        requirements: "{{ app_root }}/requirements.txt"
+        virtualenv: /opt/nverxion-venv
+        virtualenv_command: python3 -m venv
+      notify: Restart NVERXION
+    - name: Check Python syntax
+      ansible.builtin.command: /opt/nverxion-venv/bin/python -m compileall -q {{ app_root }}
+      changed_when: false
+    - name: Install systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nverxion.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=NVERXION paper trading and research
+          After=network.target
+          [Service]
+          User=nverxion
+          Group=nverxion
+          WorkingDirectory=/opt/nverxion
+          Environment=NVERXION_DB=/var/lib/nverxion/paper.sqlite3
+          Environment=HOME=/var/lib/nverxion
+          Environment=PYTHONDONTWRITEBYTECODE=1
+          ExecStart=/opt/nverxion-venv/bin/streamlit run app.py --server.address=127.0.0.1 --server.port=8501 --server.headless=true --browser.gatherUsageStats=false
+          Restart=on-failure
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+          ReadWritePaths=/var/lib/nverxion
+          UMask=0077
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart NVERXION
+    - name: Enable application
+      ansible.builtin.systemd_service:
+        name: nverxion
+        daemon_reload: true
+        enabled: true
+        state: started
+    - name: Install private reverse proxy
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/nverxion.conf
+        mode: '0644'
+        content: |
+          server {
+            listen 127.0.0.1:8080;
+            server_name localhost;
+            client_max_body_size 200m;
+            location / {
+              proxy_pass http://127.0.0.1:8501;
+              proxy_http_version 1.1;
+              proxy_set_header Upgrade $http_upgrade;
+              proxy_set_header Connection "upgrade";
+              proxy_set_header Host $http_host;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_read_timeout 3600;
+            }
+          }
+      notify: Reload nginx
+    - name: Validate nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+    - name: Enable nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        enabled: true
+        state: started
+    - name: Apply changes
+      ansible.builtin.meta: flush_handlers
+    - name: Check application health
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/_stcore/health
+        status_code: 200
+      register: health
+      until: health.status | default(0) == 200
+      retries: 15
+      delay: 3
+  handlers:
+    - name: Restart NVERXION
+      ansible.builtin.systemd_service:
+        name: nverxion
+        daemon_reload: true
+        state: restarted
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
