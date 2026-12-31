@@ -14,6 +14,11 @@ else:
 st.title("NVERXION")
 st.caption("Stock market intelligence | Historical research prototype | Not live trading")
 
+if st.sidebar.radio("Workspace", ["Research", "Paper trading"]) == "Paper trading":
+    from paper_lab import render
+    render()
+    st.stop()
+
 required = {"ticker", "date", "open", "high", "low", "close", "volume"}
 uploaded = st.file_uploader("Upload OHLCV CSV", type="csv")
 target = st.sidebar.select_slider("Target next-day gain (%)", options=[5, 10, 20, 50, 100, 200, 300], value=5)
@@ -45,7 +50,7 @@ try:
     d["sma20"] = g.close.transform(lambda s: s.rolling(20).mean())
     d["sma50"] = g.close.transform(lambda s: s.rolling(50).mean())
     d["sma200"] = g.close.transform(lambda s: s.rolling(200).mean())
-    d["golden_cross"] = (d.groupby("ticker").sma20.shift(1) <= d.groupby("ticker").sma50.shift(1)) & (d.sma20 > d.sma50)
+    d["golden_cross"] = (d.groupby("ticker").sma50.shift(1) <= d.groupby("ticker").sma200.shift(1)) & (d.sma50 > d.sma200)
     delta = g.close.diff()
     up = delta.clip(lower=0).groupby(d.ticker).transform(lambda s: s.rolling(14).mean())
     down = (-delta.clip(upper=0)).groupby(d.ticker).transform(lambda s: s.rolling(14).mean())
@@ -105,5 +110,5 @@ with tabs[7]:
 - Evaluate earnings, news, options activity and short interest when point-in-time data exists.
 - Validate any predictive model with walk-forward testing, transaction costs and delisted stocks.
 
-**Not implemented:** real-time market data, calibrated AI forecasts, automated alerts, paper trading, and brokerage orders.
+**Not implemented:** real-time market data, calibrated AI forecasts, automated alerts and brokerage orders.
 """)
