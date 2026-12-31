@@ -14,6 +14,9 @@ else:
 st.title("NVERXION")
 st.caption("Stock market intelligence | Historical research prototype | Not live trading")
 
+from legal import render as render_legal
+render_legal()
+
 workspace = st.sidebar.radio("Workspace", ["Research", "Paper trading", "Strategy studio", "Quantitative AI"])
 if workspace == "Quantitative AI":
     from quant_ai import render
