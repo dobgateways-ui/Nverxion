@@ -1,0 +1,10 @@
+-r requirements.txt
+alpaca-py
+ibapi
+nasdaq-data-link
+finnhub-python
+coinbase-advanced-py
+plaid-python
+xgboost
+lightgbm
+torch
