@@ -14,7 +14,12 @@ else:
 st.title("NVERXION")
 st.caption("Stock market intelligence | Historical research prototype | Not live trading")
 
-if st.sidebar.radio("Workspace", ["Research", "Paper trading"]) == "Paper trading":
+workspace = st.sidebar.radio("Workspace", ["Research", "Paper trading", "Strategy studio"])
+if workspace == "Strategy studio":
+    from strategy_studio import render
+    render()
+    st.stop()
+if workspace == "Paper trading":
     from paper_lab import render
     render()
     st.stop()
