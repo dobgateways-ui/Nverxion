@@ -1,0 +1,17 @@
+---
+- name: Back up NVERXION database
+  hosts: nverxion
+  become: true
+  tasks:
+    - ansible.builtin.file:
+        path: /var/backups/nverxion
+        state: directory
+        mode: '0700'
+    - ansible.builtin.command:
+        argv:
+          - sqlite3
+          - /var/lib/nverxion/paper.sqlite3
+          - ".backup /var/backups/nverxion/paper-{{ ansible_date_time.iso8601_basic_short }}.sqlite3"
+    - ansible.builtin.file:
+        path: "/var/backups/nverxion/paper-{{ ansible_date_time.iso8601_basic_short }}.sqlite3"
+        mode: '0600'
