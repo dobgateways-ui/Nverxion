@@ -17,7 +17,11 @@ st.caption("Stock market intelligence | Historical research prototype | Not live
 from legal import render as render_legal
 render_legal()
 
-workspace = st.sidebar.radio("Workspace", ["Research", "Paper trading", "Strategy studio", "Quantitative AI", "Global intelligence"])
+workspace = st.sidebar.radio("Workspace", ["Research", "Paper trading", "Strategy studio", "Quantitative AI", "Global intelligence", "Event and exit research"])
+if workspace == "Event and exit research":
+    from event_research import render
+    render()
+    st.stop()
 if workspace == "Global intelligence":
     from global_intelligence import render
     render()
