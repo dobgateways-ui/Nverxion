@@ -1,0 +1,83 @@
+---
+- name: Install connected paper terminal
+  hosts: nverxion
+  become: true
+  tasks:
+    - name: Install API dependencies
+      ansible.builtin.pip:
+        requirements: /opt/nverxion/production/requirements.txt
+        virtualenv: /opt/nverxion-venv
+    - name: Install frontend HTTP client
+      ansible.builtin.pip:
+        name: requests
+        virtualenv: /opt/nverxion-venv
+    - name: Create private config directory
+      ansible.builtin.file:
+        path: /etc/nverxion
+        state: directory
+        mode: '0700'
+    - name: Generate API token once
+      ansible.builtin.shell: |
+        umask 077
+        printf 'NVERXION_API_TOKEN=%s\n' "$(python3 -c 'import secrets; print(secrets.token_hex(32))')" > /etc/nverxion/paper-api.env
+      args:
+        creates: /etc/nverxion/paper-api.env
+      no_log: true
+    - name: Install private API service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nverxion-api.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=NVERXION private paper API
+          After=network.target
+          [Service]
+          User=nverxion
+          Group=nverxion
+          WorkingDirectory=/opt/nverxion/production
+          EnvironmentFile=/etc/nverxion/paper-api.env
+          Environment=NVERXION_DB=/var/lib/nverxion/paper.sqlite3
+          ExecStart=/opt/nverxion-venv/bin/uvicorn paper_api:app --host 127.0.0.1 --port 8502
+          Restart=on-failure
+          NoNewPrivileges=true
+          PrivateTmp=true
+          ProtectSystem=strict
+          ProtectHome=true
+          ReadWritePaths=/var/lib/nverxion
+          [Install]
+          WantedBy=multi-user.target
+    - name: Create frontend service override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/nverxion.service.d
+        state: directory
+        mode: '0755'
+    - name: Wire frontend to private API
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nverxion.service.d/api.conf
+        mode: '0644'
+        content: |
+          [Service]
+          EnvironmentFile=/etc/nverxion/paper-api.env
+          Environment=NVERXION_API_URL=http://127.0.0.1:8502
+    - name: Start API
+      ansible.builtin.systemd:
+        name: nverxion-api
+        daemon_reload: true
+        enabled: true
+        state: restarted
+    - name: Verify authenticated API
+      ansible.builtin.shell: |
+        set -a
+        . /etc/nverxion/paper-api.env
+        set +a
+        /opt/nverxion-venv/bin/python -c 'import os, requests; r=requests.get("http://127.0.0.1:8502/snapshot",headers={"Authorization":"Bearer "+os.environ["NVERXION_API_TOKEN"]},timeout=5); r.raise_for_status(); assert r.json()["account"]'
+      register: api_check
+      retries: 10
+      delay: 3
+      until: api_check.rc == 0
+      changed_when: false
+      no_log: true
+    - name: Restart frontend
+      ansible.builtin.systemd:
+        name: nverxion
+        state: restarted
